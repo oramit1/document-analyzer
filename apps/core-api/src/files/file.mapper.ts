@@ -1,5 +1,5 @@
 import type { FileSummary } from '@app/shared';
-import type { FileDocument } from './schemas/file.schema.js';
+import type { FileDocument } from '@app/db';
 
 export function toFileSummary(file: FileDocument): FileSummary {
   return {

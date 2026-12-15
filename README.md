@@ -12,6 +12,7 @@ Architecture and conventions live in [`context/`](context/).
 | `apps/chat-service`     | NestJS: SSE + answers (port 3001)                                     |
 | `apps/ingestion-worker` | NestJS worker, no HTTP                                                |
 | `libs/shared`           | Shared contracts (`@app/shared`): enums, queues, channels, SSE events |
+| `libs/db`               | Mongoose schemas (`@app/db`): chats, files, messages, chunks          |
 
 ## Prerequisites
 
@@ -37,7 +38,8 @@ Local infrastructure:
 
 ## Run
 
-Each app runs in its own terminal (each script builds `libs/shared` first):
+Each app runs in its own terminal (each script builds `libs/shared` and `libs/db` first).
+The worker needs `GEMINI_API_KEY` in `.env` to embed uploaded PDFs:
 
 ```bash
 npm run start:core-api       # http://localhost:3000/health

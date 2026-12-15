@@ -1,5 +1,5 @@
 import type { ChatSummary } from '@app/shared';
-import type { ChatDocument } from './schemas/chat.schema.js';
+import type { ChatDocument } from '@app/db';
 
 export function toChatSummary(chat: ChatDocument): ChatSummary {
   return {

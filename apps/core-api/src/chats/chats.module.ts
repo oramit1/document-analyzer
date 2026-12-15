@@ -4,7 +4,7 @@ import { FilesModule } from '../files/files.module.js';
 import { MessagesModule } from '../messages/messages.module.js';
 import { ChatsController } from './chats.controller.js';
 import { ChatsService } from './chats.service.js';
-import { Chat, ChatSchema } from './schemas/chat.schema.js';
+import { Chat, ChatSchema } from '@app/db';
 
 @Module({
   imports: [

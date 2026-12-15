@@ -33,7 +33,7 @@ A chat app where a user uploads a PDF, asks questions about it, and gets answers
 
 ## 4. Out of scope (MVP)
 
-Auth & authorization · multi-tenancy · security hardening (file validation, rate limiting, retention) · file types other than PDF · more than one file per chat · scanned PDFs (OCR) · edge-case files (empty, corrupted, password-protected) · languages other than English · tables/images/charts (text only) · deleting/editing chats and files.
+Auth & authorization · multi-tenancy · security hardening (file validation, rate limiting, retention) · file types other than PDF · more than one file per chat · scanned PDFs (OCR) · edge-case files (empty, corrupted, password-protected) · languages other than English · tables/images/charts (text only) · multi-column layouts (text at the same height in different columns may merge into one line) · deleting/editing chats and files.
 
 > Even without auth, **every document stores `userId`** (a fixed default user for now), so adding users later is not a migration.
 
@@ -157,4 +157,4 @@ Taking a pending message is an atomic update `pending → answering`, so only on
 - On the free tier Google may use prompts to improve its products: use only non-confidential test PDFs until moving to a paid tier.
 - Changing the embedding model or dimensions means re-embedding every file (hence `embeddingModel` on files/chunks).
 
-Configurable: `LLM_MODEL`, `EMBEDDING_MODEL`, `EMBEDDING_DIMENSIONS`, `CHUNK_TARGET_TOKENS`, `CHUNK_OVERLAP_LINES`, `RETRIEVAL_TOP_K`, `MIN_RELEVANCE_SCORE`.
+Configurable: `LLM_MODEL`, `EMBEDDING_MODEL`, `EMBEDDING_DIMENSIONS`, `CHUNK_TARGET_TOKENS`, `CHUNK_OVERLAP_LINES`, `RETRIEVAL_TOP_K`, `MIN_RELEVANCE_SCORE`, `MAX_FILE_SIZE_MB`, `DEFAULT_USER_ID`, `CHAT_HISTORY_LIMIT`, `LLM_FIRST_TOKEN_TIMEOUT_MS`, `LLM_TOTAL_TIMEOUT_MS`, `LLM_MAX_CONCURRENCY`.
