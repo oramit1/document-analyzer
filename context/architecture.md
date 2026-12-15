@@ -86,7 +86,7 @@ Core API ──── enqueue `ingest` ──► Redis (BullMQ + Pub/Sub) ──
 7. **A7** Worker parses text, rebuilds lines, splits into chunks with `page`, `startLine`, `endLine`.
 8. **A8** Worker gets a vector per chunk from the Embedding API.
 9. **A9** Worker saves chunks + vectors, sets `status: ready` (or `failed` → the pending question gets an error reply).
-10. **A10** Worker adds an `answer` job → one Chat instance takes it, sends `status: ready` over SSE and runs flow B for the pending question.
+10. **A10** Worker publishes `status: ready` to `chat:<chatId>` (always), then, if a question is pending, adds an `answer` job → one Chat instance takes it and runs flow B.
 
 ### B — Answer a question (streamed)
 
