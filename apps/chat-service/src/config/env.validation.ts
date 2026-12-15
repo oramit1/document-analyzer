@@ -9,6 +9,10 @@ export class EnvironmentVariables {
 
   @IsString()
   @IsNotEmpty()
+  DEFAULT_USER_ID: string;
+
+  @IsString()
+  @IsNotEmpty()
   MONGO_URI: string;
 
   @IsString()
