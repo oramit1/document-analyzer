@@ -3,7 +3,7 @@ import { MongooseModule } from '@nestjs/mongoose';
 import { QueueModule } from '../queue/queue.module.js';
 import { StorageModule } from '../storage/storage.module.js';
 import { FilesService } from './files.service.js';
-import { File, FileSchema } from './schemas/file.schema.js';
+import { File, FileSchema } from '@app/db';
 
 @Module({
   imports: [

@@ -5,7 +5,7 @@ import type { Queue } from 'bullmq';
 import { Types, type Model } from 'mongoose';
 import type { StoredObjectInfo } from '../storage/object-storage.js';
 import { FilesService } from './files.service.js';
-import type { File } from './schemas/file.schema.js';
+import type { File } from '@app/db';
 
 const CHAT_ID = new Types.ObjectId().toHexString();
 const FILE_ID = new Types.ObjectId().toHexString();

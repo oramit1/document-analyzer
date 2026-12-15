@@ -1,5 +1,5 @@
 import type { MessageDto } from '@app/shared';
-import type { MessageDocument } from './schemas/message.schema.js';
+import type { MessageDocument } from '@app/db';
 
 export function toMessageDto(message: MessageDocument): MessageDto {
   return {

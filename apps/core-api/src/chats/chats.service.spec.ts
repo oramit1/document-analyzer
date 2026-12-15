@@ -5,7 +5,7 @@ import { Types, type Model } from 'mongoose';
 import type { FilesService } from '../files/files.service.js';
 import type { MessagesService } from '../messages/messages.service.js';
 import { ChatsService } from './chats.service.js';
-import type { Chat } from './schemas/chat.schema.js';
+import type { Chat } from '@app/db';
 
 const CHAT_ID = new Types.ObjectId();
 const FILE_ID = new Types.ObjectId();

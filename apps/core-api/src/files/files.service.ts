@@ -26,7 +26,7 @@ import { defaultUserId } from '../common/user-id.js';
 import { OBJECT_STORAGE, type ObjectStorage } from '../storage/object-storage.js';
 import { toFileSummary } from './file.mapper.js';
 import { BYTES_PER_MB, UPLOAD_URL_EXPIRES_IN_SECONDS } from './files.constants.js';
-import { File } from './schemas/file.schema.js';
+import { File } from '@app/db';
 
 @Injectable()
 export class FilesService {

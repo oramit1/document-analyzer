@@ -17,7 +17,7 @@ import { FilesService } from '../files/files.service.js';
 import { MessagesService } from '../messages/messages.service.js';
 import { toChatSummary } from './chat.mapper.js';
 import { DEFAULT_CHAT_TITLE } from './chats.constants.js';
-import { Chat, type ChatDocument } from './schemas/chat.schema.js';
+import { Chat, type ChatDocument } from '@app/db';
 
 @Injectable()
 export class ChatsService {
