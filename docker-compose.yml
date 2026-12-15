@@ -27,10 +27,10 @@ services:
       retries: 5
 
   # Local S3-compatible store (MinIO no longer publishes Docker images).
-  # `-bucket` creates the bucket on startup if it doesn't exist.
+  # `-bucket` creates the bucket on startup if it doesn't exist; the web app uploads straight from the browser (CORS).
   s3:
     image: chrislusf/seaweedfs:latest
-    command: mini -dir=/data -bucket=${S3_BUCKET:-documents}
+    command: mini -dir=/data -bucket=${S3_BUCKET:-documents} -s3.allowedOrigins=http://localhost:4200
     ports:
       - '127.0.0.1:8334:8333'
     environment:

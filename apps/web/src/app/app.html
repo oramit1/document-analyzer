@@ -1,5 +1,24 @@
-<main>
-  <h1>AI Document Analyzer</h1>
-  <app-health-status />
-  <router-outlet />
-</main>
+<div class="shell" [class.shell--sidebar-open]="sidebarOpen()">
+  <aside class="shell__sidebar" id="sidebar">
+    <app-sidebar (navigated)="closeSidebar()" (closeRequested)="closeSidebar()" />
+  </aside>
+  @if (sidebarOpen()) {
+    <div class="shell__backdrop" aria-hidden="true" (click)="closeSidebar()"></div>
+  }
+  <main class="shell__main">
+    <header class="topbar">
+      <button
+        type="button"
+        class="topbar__toggle"
+        aria-label="Open sidebar"
+        aria-controls="sidebar"
+        [attr.aria-expanded]="sidebarOpen()"
+        (click)="toggleSidebar()"
+      >
+        <app-icon name="menu" />
+      </button>
+      <span class="topbar__title">Document Analyzer</span>
+    </header>
+    <router-outlet />
+  </main>
+</div>

@@ -3,6 +3,7 @@ import { ConfigModule, ConfigService } from '@nestjs/config';
 import { MongooseModule } from '@nestjs/mongoose';
 import { validateEnv } from './config/env.validation.js';
 import { ENV_FILE_PATH, MONGO_SERVER_SELECTION_TIMEOUT_MS } from './config/config.constants.js';
+import { IngestionModule } from './ingestion/ingestion.module.js';
 import { RedisModule } from './redis/redis.module.js';
 import { ConnectionCheckService } from './startup/connection-check.service.js';
 
@@ -17,6 +18,7 @@ import { ConnectionCheckService } from './startup/connection-check.service.js';
       }),
     }),
     RedisModule,
+    IngestionModule,
   ],
   providers: [ConnectionCheckService],
 })

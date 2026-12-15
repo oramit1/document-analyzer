@@ -1,0 +1,35 @@
+<div class="scroller" #scroller>
+  <div class="column">
+    @if (conversation.isLoading()) {
+      <div class="skeleton skeleton--card" aria-label="Loading chat"></div>
+      <div class="skeleton skeleton--bubble"></div>
+    } @else if (conversation.error()) {
+      <div class="state" role="alert">
+        <p>{{ toErrorMessage(conversation.error()) }}</p>
+        <button type="button" class="text-button" (click)="conversation.reload()">Try again</button>
+      </div>
+    } @else if (conversation.value(); as data) {
+      @if (data.chat.file; as file) {
+        <app-file-card [file]="file" />
+      } @else {
+        <p class="state">This chat has no file yet.</p>
+      }
+      <ol class="messages" aria-label="Messages">
+        @for (message of data.messages; track message.id) {
+          <li
+            class="message"
+            [class.message--user]="message.role === userRole"
+            [class.message--assistant]="message.role !== userRole"
+          >
+            <div class="message__body">{{ message.content }}</div>
+          </li>
+        } @empty {
+          <li class="state">No messages yet.</li>
+        }
+      </ol>
+    }
+  </div>
+</div>
+<div class="composer-dock">
+  <app-composer [enabled]="false" placeholder="Ask a question about this PDF" />
+</div>

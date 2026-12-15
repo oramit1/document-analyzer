@@ -3,6 +3,7 @@ import { ConfigModule, ConfigService } from '@nestjs/config';
 import { MongooseModule } from '@nestjs/mongoose';
 import { validateEnv } from './config/env.validation.js';
 import { ENV_FILE_PATH, MONGO_SERVER_SELECTION_TIMEOUT_MS } from './config/config.constants.js';
+import { ChatsModule } from './chats/chats.module.js';
 import { HealthModule } from './health/health.module.js';
 
 @Module({
@@ -16,6 +17,7 @@ import { HealthModule } from './health/health.module.js';
       }),
     }),
     HealthModule,
+    ChatsModule,
   ],
 })
 export class AppModule {}

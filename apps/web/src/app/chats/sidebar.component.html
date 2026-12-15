@@ -1,0 +1,48 @@
+<nav class="sidebar" aria-label="Chats">
+  <div class="sidebar__top">
+    <a class="new-chat" routerLink="/" (click)="navigated.emit()">
+      <app-icon name="new-chat" [size]="18" />
+      <span>New chat</span>
+    </a>
+    <button
+      type="button"
+      class="sidebar__close"
+      aria-label="Close sidebar"
+      (click)="closeRequested.emit()"
+    >
+      <app-icon name="close" [size]="18" />
+    </button>
+  </div>
+
+  <h2 class="sidebar__heading">Chats</h2>
+  @if (store.loading() && store.chats().length === 0) {
+    <ul class="chat-list" aria-label="Loading chats">
+      @for (row of skeletonRows; track row) {
+        <li class="skeleton-row"></li>
+      }
+    </ul>
+  } @else if (store.error(); as error) {
+    <div class="sidebar__state" role="alert">
+      <p>{{ error }}</p>
+      <button type="button" class="text-button" (click)="store.load()">Try again</button>
+    </div>
+  } @else {
+    <ul class="chat-list">
+      @for (chat of store.chats(); track chat.id) {
+        <li>
+          <a
+            class="chat-link"
+            [routerLink]="['/chats', chat.id]"
+            routerLinkActive="chat-link--active"
+            ariaCurrentWhenActive="page"
+            [title]="chat.title"
+            (click)="navigated.emit()"
+            >{{ chat.title }}</a
+          >
+        </li>
+      } @empty {
+        <li class="sidebar__state">No chats yet</li>
+      }
+    </ul>
+  }
+</nav>
