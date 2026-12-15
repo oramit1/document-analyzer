@@ -27,13 +27,14 @@ apps/
   ingestion-worker/    NestJS (no HTTP)
 libs/
   shared/              shared types: DTOs, enums, SSE event types, queue payloads
+  db/                  Mongoose schemas + models shared by core-api, chat-service and ingestion-worker
 context/               agent context (read first)
   features/            one spec file per feature
 docker-compose.yml
 .env.example
 ```
 
-Shared contracts (DTOs, queue payloads, SSE events, enums like `FileStatus`) live **only** in `libs/shared`. Never duplicate them in an app.
+Shared contracts (DTOs, queue payloads, SSE events, enums like `FileStatus`) live **only** in `libs/shared`. Mongoose schemas live **only** in `libs/db`. Never duplicate either in an app.
 
 ## 3. General TypeScript
 
