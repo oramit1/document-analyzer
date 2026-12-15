@@ -94,6 +94,7 @@ Shared contracts (DTOs, queue payloads, SSE events, enums like `FileStatus`) liv
 - Unit tests for services and pure logic (chunking, line rebuilding, prompt building, citation mapping): highest priority.
 - Mock external providers through their interfaces; never call real LLM/S3 in unit tests.
 - Test files sit next to the code: `*.spec.ts`.
+- Test runner: **Vitest** in every app (web and NestJS apps), one root script runs all tests.
 
 ## 10. Git
 
