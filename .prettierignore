@@ -1,0 +1,6 @@
+dist/
+coverage/
+.angular/
+package-lock.json
+context/
+CLAUDE.md

@@ -1,0 +1,18 @@
+<section aria-live="polite">
+  <h2>Core API health</h2>
+  @if (health.isLoading()) {
+    <p>Checking…</p>
+  } @else if (health.error()) {
+    <p role="alert">Core API is unreachable.</p>
+  } @else if (health.value(); as status) {
+    <dl>
+      <dt>Status</dt>
+      <dd [class.down]="status.status !== up">{{ status.status }}</dd>
+      <dt>MongoDB</dt>
+      <dd [class.down]="status.mongo !== up">{{ status.mongo }}</dd>
+      <dt>Redis</dt>
+      <dd [class.down]="status.redis !== up">{{ status.redis }}</dd>
+    </dl>
+  }
+  <button type="button" (click)="reload()" [disabled]="health.isLoading()">Check again</button>
+</section>

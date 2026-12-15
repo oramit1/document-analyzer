@@ -1,0 +1,17 @@
+{
+  "/api/chats/*/events": {
+    "target": "http://localhost:3001",
+    "pathRewrite": { "^/api": "" },
+    "changeOrigin": true
+  },
+  "/api/chats/*/ask": {
+    "target": "http://localhost:3001",
+    "pathRewrite": { "^/api": "" },
+    "changeOrigin": true
+  },
+  "/api": {
+    "target": "http://localhost:3000",
+    "pathRewrite": { "^/api": "" },
+    "changeOrigin": true
+  }
+}
