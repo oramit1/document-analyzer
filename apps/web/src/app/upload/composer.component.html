@@ -1,0 +1,75 @@
+<form
+  class="composer"
+  [class.composer--disabled]="!enabled()"
+  [formGroup]="form"
+  (ngSubmit)="send()"
+>
+  @if (file(); as selected) {
+    <div class="chip" [class.chip--uploading]="progress() !== null">
+      <span class="chip__icon"><app-icon name="pdf" [size]="18" /></span>
+      <span class="chip__text">
+        <span class="chip__name" [title]="selected.name">{{ selected.name }}</span>
+        <span class="chip__meta">
+          @if (progress() !== null) {
+            Uploading… {{ progress() }}%
+          } @else {
+            PDF · {{ formatBytes(selected.size) }}
+          }
+        </span>
+      </span>
+      @if (!busy()) {
+        <button type="button" class="chip__remove" aria-label="Remove file" (click)="removeFile()">
+          <app-icon name="close" [size]="14" />
+        </button>
+      }
+      @if (progress() !== null) {
+        <span
+          class="chip__progress"
+          role="progressbar"
+          aria-label="Upload progress"
+          [attr.aria-valuenow]="progress()"
+          aria-valuemin="0"
+          aria-valuemax="100"
+          [style.width.%]="progress()"
+        ></span>
+      }
+    </div>
+  }
+
+  <div class="composer__row">
+    <button
+      type="button"
+      class="icon-button"
+      aria-label="Attach a PDF"
+      title="Attach a PDF"
+      [disabled]="!enabled() || busy()"
+      (click)="openFilePicker()"
+    >
+      <app-icon name="paperclip" />
+    </button>
+    <input
+      #fileInput
+      type="file"
+      accept="application/pdf,.pdf"
+      hidden
+      (change)="onFileSelected($event)"
+    />
+    <textarea
+      #textarea
+      class="composer__input"
+      rows="1"
+      formControlName="question"
+      aria-label="Question"
+      [placeholder]="placeholder()"
+      [readOnly]="!enabled() || busy()"
+      (input)="autoGrow(); changed.emit()"
+      (keydown)="onKeydown($event)"
+    ></textarea>
+    <button type="submit" class="send-button" aria-label="Send" [disabled]="!canSend()">
+      <app-icon name="send" [size]="18" />
+    </button>
+  </div>
+</form>
+@if (shownError(); as message) {
+  <p class="composer-error" role="alert">{{ message }}</p>
+}
