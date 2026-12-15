@@ -1,8 +1,16 @@
 import type { Chunk, File, Message } from '@app/db';
-import { FileStatus, MessageRole, MessageStatus } from '@app/shared';
+import {
+  ANSWER_QUEUE,
+  FileStatus,
+  MessageRole,
+  MessageStatus,
+  type AnswerJobPayload,
+} from '@app/shared';
+import type { Queue } from 'bullmq';
 import type { ConfigService } from '@nestjs/config';
 import { Types, type Model } from 'mongoose';
 import type { PageLines } from '../chunking/chunker.js';
+import type { ChatEventsPublisher } from '../events/chat-events.publisher.js';
 import { PermanentIngestError } from './ingestion.errors.js';
 import { IngestionService } from './ingestion.service.js';
 
@@ -30,7 +38,14 @@ function setup(pages: PageLines[]) {
     deleteMany: vi.fn(() => exec({ deletedCount: 0 })),
     insertMany: vi.fn((docs: unknown[]) => Promise.resolve(docs)),
   };
-  const messageModel = { updateMany: vi.fn(() => exec({ modifiedCount: 1 })) };
+  const pendingMessages: { _id: Types.ObjectId }[] = [];
+  const sort = vi.fn(() => exec(pendingMessages));
+  const messageModel = {
+    updateMany: vi.fn(() => exec({ modifiedCount: 1 })),
+    find: vi.fn(() => ({ sort })),
+  };
+  const answerQueue = { add: vi.fn(() => Promise.resolve({})) };
+  const events = { publish: vi.fn(() => Promise.resolve()) };
   const storage = { getObject: vi.fn(() => Promise.resolve(PDF_BYTES)) };
   const parser = { parse: vi.fn(() => Promise.resolve({ pageCount: pages.length, pages })) };
   const embeddings = {
@@ -50,9 +65,22 @@ function setup(pages: PageLines[]) {
     storage,
     parser,
     embeddings,
+    answerQueue as unknown as Queue<AnswerJobPayload>,
+    events as unknown as ChatEventsPublisher,
     config,
   );
-  return { service, fileModel, chunkModel, messageModel, storage, parser, embeddings };
+  return {
+    service,
+    fileModel,
+    chunkModel,
+    messageModel,
+    storage,
+    parser,
+    embeddings,
+    answerQueue,
+    events,
+    pendingMessages,
+  };
 }
 
 const TWO_PAGES: PageLines[] = [
@@ -103,6 +131,50 @@ describe('IngestionService', () => {
       );
     });
 
+    it('publishes ready after saving it, then queues each pending question', async () => {
+      const { service, fileModel, events, answerQueue, pendingMessages, messageModel } =
+        setup(TWO_PAGES);
+      const first = new Types.ObjectId();
+      const second = new Types.ObjectId();
+      pendingMessages.push({ _id: first }, { _id: second });
+
+      await service.ingest(FILE_ID.toHexString());
+
+      expect(events.publish).toHaveBeenCalledWith(CHAT_ID.toHexString(), {
+        type: 'status',
+        data: { fileStatus: FileStatus.Ready },
+      });
+      expect(fileModel.updateOne.mock.invocationCallOrder[0]).toBeLessThan(
+        events.publish.mock.invocationCallOrder[0],
+      );
+      expect(messageModel.find).toHaveBeenCalledWith({
+        chatId: CHAT_ID,
+        role: MessageRole.User,
+        status: MessageStatus.Pending,
+      });
+      expect(answerQueue.add.mock.calls).toEqual([
+        [
+          ANSWER_QUEUE,
+          { chatId: CHAT_ID.toHexString(), messageId: first.toHexString() },
+          { jobId: first.toHexString() },
+        ],
+        [
+          ANSWER_QUEUE,
+          { chatId: CHAT_ID.toHexString(), messageId: second.toHexString() },
+          { jobId: second.toHexString() },
+        ],
+      ]);
+    });
+
+    it('publishes ready but queues nothing when no question is pending', async () => {
+      const { service, events, answerQueue } = setup(TWO_PAGES);
+
+      await service.ingest(FILE_ID.toHexString());
+
+      expect(events.publish).toHaveBeenCalledTimes(1);
+      expect(answerQueue.add).not.toHaveBeenCalled();
+    });
+
     it('deletes the file chunks before inserting, so a re-run is idempotent', async () => {
       const { service, chunkModel } = setup(TWO_PAGES);
 
@@ -115,12 +187,13 @@ describe('IngestionService', () => {
     });
 
     it('leaves stored chunks alone when embedding fails', async () => {
-      const { service, chunkModel, embeddings, fileModel } = setup(TWO_PAGES);
+      const { service, chunkModel, embeddings, fileModel, events } = setup(TWO_PAGES);
       embeddings.embedDocuments.mockRejectedValue(new Error('429'));
 
       await expect(service.ingest(FILE_ID.toHexString())).rejects.toThrow('429');
       expect(chunkModel.deleteMany).not.toHaveBeenCalled();
       expect(fileModel.updateOne).not.toHaveBeenCalled();
+      expect(events.publish).not.toHaveBeenCalled();
     });
 
     it('fails permanently when the PDF has no text', async () => {
@@ -144,8 +217,8 @@ describe('IngestionService', () => {
   });
 
   describe('markFailed', () => {
-    it('marks the file failed and fails the chat pending questions', async () => {
-      const { service, fileModel, messageModel } = setup(TWO_PAGES);
+    it('marks the file failed, fails pending questions, then publishes failed', async () => {
+      const { service, fileModel, messageModel, events } = setup(TWO_PAGES);
 
       await service.markFailed(FILE_ID.toHexString(), 'broken');
 
@@ -157,15 +230,20 @@ describe('IngestionService', () => {
         { chatId: CHAT_ID, role: MessageRole.User, status: MessageStatus.Pending },
         { $set: { status: MessageStatus.Failed } },
       );
+      expect(events.publish).toHaveBeenCalledWith(CHAT_ID.toHexString(), {
+        type: 'status',
+        data: { fileStatus: FileStatus.Failed },
+      });
     });
 
-    it('does not touch messages when the file is missing or already ready', async () => {
-      const { service, fileModel, messageModel } = setup(TWO_PAGES);
+    it('does not touch messages or publish when the file is missing or already ready', async () => {
+      const { service, fileModel, messageModel, events } = setup(TWO_PAGES);
       fileModel.findOneAndUpdate.mockReturnValue(exec(null));
 
       await service.markFailed(FILE_ID.toHexString(), 'broken');
 
       expect(messageModel.updateMany).not.toHaveBeenCalled();
+      expect(events.publish).not.toHaveBeenCalled();
     });
   });
 });

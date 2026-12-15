@@ -1,10 +1,20 @@
 import { Chunk, File, Message } from '@app/db';
-import { FileStatus, MessageRole, MessageStatus } from '@app/shared';
+import {
+  ANSWER_QUEUE,
+  FileStatus,
+  MessageRole,
+  MessageStatus,
+  SseEventType,
+  type AnswerJobPayload,
+} from '@app/shared';
+import { InjectQueue } from '@nestjs/bullmq';
 import { Inject, Injectable, Logger } from '@nestjs/common';
 import { ConfigService } from '@nestjs/config';
 import { InjectModel } from '@nestjs/mongoose';
+import { Queue } from 'bullmq';
 import { Types, type Model } from 'mongoose';
 import { chunkPages, type ChunkOptions } from '../chunking/chunker.js';
+import { ChatEventsPublisher } from '../events/chat-events.publisher.js';
 import { EMBEDDING_PROVIDER, type EmbeddingProvider } from '../embedding/embedding-provider.js';
 import { PDF_PARSER, type PdfParser } from '../parsing/pdf-parser.js';
 import { OBJECT_STORAGE, type ObjectStorage } from '../storage/object-storage.js';
@@ -22,6 +32,8 @@ export class IngestionService {
     @Inject(OBJECT_STORAGE) private readonly storage: ObjectStorage,
     @Inject(PDF_PARSER) private readonly parser: PdfParser,
     @Inject(EMBEDDING_PROVIDER) private readonly embeddings: EmbeddingProvider,
+    @InjectQueue(ANSWER_QUEUE) private readonly answerQueue: Queue<AnswerJobPayload>,
+    private readonly events: ChatEventsPublisher,
     config: ConfigService,
   ) {
     this.chunkOptions = {
@@ -30,7 +42,10 @@ export class IngestionService {
     };
   }
 
-  /** download → parse → chunk → embed → store → `ready`. Safe to run again for the same file. */
+  /**
+   * download → parse → chunk → embed → store → `ready` → publish → hand pending questions to
+   * answering. Safe to run again for the same file.
+   */
   async ingest(fileId: string): Promise<void> {
     const file = await this.fileModel.findById(new Types.ObjectId(fileId)).exec();
     if (!file) throw new PermanentIngestError(`File ${fileId} not found`);
@@ -72,6 +87,31 @@ export class IngestionService {
       )
       .exec();
     this.logger.log(`File ready fileId=${fileId} chunks=${chunks.length}`);
+
+    // Whoever changes the status in MongoDB publishes it (architecture A10).
+    const chatId = file.chatId.toHexString();
+    await this.events.publish(chatId, {
+      type: SseEventType.Status,
+      data: { fileStatus: FileStatus.Ready },
+    });
+    await this.enqueuePendingQuestions(chatId);
+  }
+
+  private async enqueuePendingQuestions(chatId: string): Promise<void> {
+    const pending = await this.messageModel
+      .find({
+        chatId: new Types.ObjectId(chatId),
+        role: MessageRole.User,
+        status: MessageStatus.Pending,
+      })
+      .sort({ createdAt: 1 })
+      .exec();
+    for (const message of pending) {
+      const messageId = message._id.toHexString();
+      // jobId = messageId: a re-run of the ingest job can't queue the same question twice.
+      await this.answerQueue.add(ANSWER_QUEUE, { chatId, messageId }, { jobId: messageId });
+      this.logger.log(`Enqueued ${ANSWER_QUEUE} job chatId=${chatId} messageId=${messageId}`);
+    }
   }
 
   /** Final failure: the file becomes `failed` and its chat's pending questions fail with it. */
@@ -92,8 +132,13 @@ export class IngestionService {
         { $set: { status: MessageStatus.Failed } },
       )
       .exec();
+    const chatId = file.chatId.toHexString();
     this.logger.warn(
-      `File failed fileId=${fileId} chatId=${file.chatId.toHexString()} failedMessages=${messages.modifiedCount}`,
+      `File failed fileId=${fileId} chatId=${chatId} failedMessages=${messages.modifiedCount}`,
     );
+    await this.events.publish(chatId, {
+      type: SseEventType.Status,
+      data: { fileStatus: FileStatus.Failed },
+    });
   }
 }

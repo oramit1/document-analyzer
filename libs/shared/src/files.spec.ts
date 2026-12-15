@@ -1,7 +1,8 @@
-import assert from 'node:assert/strict';
-import { test } from 'node:test';
+import { describe, expect, it } from 'vitest';
 import { fileS3Key } from './files.ts';
 
-await test('fileS3Key stores PDFs under files/<fileId>.pdf', () => {
-  assert.equal(fileS3Key('abc123'), 'files/abc123.pdf');
+describe('fileS3Key', () => {
+  it('stores PDFs under files/<fileId>.pdf', () => {
+    expect(fileS3Key('abc123')).toBe('files/abc123.pdf');
+  });
 });

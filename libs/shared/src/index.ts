@@ -6,3 +6,4 @@ export * from './health.ts';
 export * from './api.ts';
 export * from './errors.ts';
 export * from './files.ts';
+export * from './chat-events.ts';

@@ -12,10 +12,11 @@
   "scripts": {
     "build": "tsc -p tsconfig.build.json",
     "lint": "eslint src",
-    "test": "node --test \"src/**/*.spec.ts\""
+    "test": "vitest run"
   },
   "devDependencies": {
     "typescript": "^6.0.2",
-    "@types/node": "^24.0.0"
+    "@types/node": "^24.0.0",
+    "vitest": "^4.1.2"
   }
 }
