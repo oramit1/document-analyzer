@@ -5,7 +5,7 @@ The agent updates this file at the end of every run. Keep it short: it's a worki
 ## Current status
 
 - **Current feature:** `context/features/06-follow-up-and-history.md`
-- **State:** done, waiting for review and merge (branch `feature/06-follow-up-and-history`, not committed)
+- **State:** done, merged into `dev`
 - **Last updated:** 2026-12-16
 
 ## Done (newest first)
@@ -23,8 +23,7 @@ The agent updates this file at the end of every run. Keep it short: it's a worki
 
 ## Next steps
 
-1. Review feature 06; on approval commit, merge into `dev`, push.
-2. Feature 07 (reliability & observability): plan first, then approval.
+1. Feature 07 (reliability & observability): plan first, then approval.
 
 ## Decisions made during work
 
