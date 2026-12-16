@@ -3,13 +3,14 @@ import { GeminiLlmProvider } from './gemini-llm-provider.js';
 import type { LlmStreamPart } from './llm-provider.js';
 
 const generateContentStream = vi.fn();
+const generateContent = vi.fn();
 
 vi.mock('@google/genai', async (importOriginal) => {
   const actual = await importOriginal<typeof import('@google/genai')>();
   return {
     ...actual,
     GoogleGenAI: class {
-      models = { generateContentStream };
+      models = { generateContentStream, generateContent };
     },
   };
 });
@@ -51,5 +52,25 @@ describe('GeminiLlmProvider', () => {
       { text: 'Two ', usage: null },
       { text: 'years [1].', usage: { inputTokens: 100, outputTokens: 12 } },
     ]);
+  });
+
+  it('generates a short answer in one call with token usage', async () => {
+    generateContent.mockResolvedValue({
+      text: 'Standalone question?',
+      usageMetadata: { promptTokenCount: 40, candidatesTokenCount: 6 },
+    });
+    const provider = new GeminiLlmProvider(config);
+
+    const result = await provider.generate({ system: 'rewrite rules', user: 'conversation' });
+
+    expect(generateContent).toHaveBeenCalledWith({
+      model: 'test-model',
+      contents: 'conversation',
+      config: { systemInstruction: 'rewrite rules' },
+    });
+    expect(result).toEqual({
+      text: 'Standalone question?',
+      usage: { inputTokens: 40, outputTokens: 6 },
+    });
   });
 });

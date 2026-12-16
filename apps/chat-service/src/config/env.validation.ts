@@ -1,6 +1,9 @@
 import { plainToInstance } from 'class-transformer';
 import { IsInt, IsNotEmpty, IsNumber, IsString, Max, Min, validateSync } from 'class-validator';
 
+// Optional: keeps .env files written before follow-ups existed working.
+export const DEFAULT_CHAT_HISTORY_LIMIT = 6;
+
 export class EnvironmentVariables {
   @IsInt()
   @Min(1)
@@ -44,6 +47,11 @@ export class EnvironmentVariables {
   @Min(0)
   @Max(1)
   MIN_RELEVANCE_SCORE: number;
+
+  /** Answered messages (user + assistant) given to follow-up questions; 0 turns history off. */
+  @IsInt()
+  @Min(0)
+  CHAT_HISTORY_LIMIT: number = DEFAULT_CHAT_HISTORY_LIMIT;
 }
 
 export function validateEnv(config: Record<string, unknown>): EnvironmentVariables {

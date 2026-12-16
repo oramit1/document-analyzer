@@ -35,4 +35,17 @@ describe('buildPrompt', () => {
     expect(system).toContain('[1]');
     expect(system).toContain(`reply exactly: ${I_DONT_KNOW_ANSWER}`);
   });
+
+  it('adds the conversation before the sources when there is history', () => {
+    const { user } = buildPrompt('And what does it not cover?', sources, 'User: Q1\nAssistant: A1');
+
+    expect(
+      user.startsWith('Conversation so far:\nUser: Q1\nAssistant: A1\n\nSources:\n\n[1]'),
+    ).toBe(true);
+    expect(user.endsWith('Question: And what does it not cover?')).toBe(true);
+  });
+
+  it('tells the model to take facts from the sources, not the conversation', () => {
+    expect(SYSTEM_PROMPT).toContain('take every fact from the sources');
+  });
 });

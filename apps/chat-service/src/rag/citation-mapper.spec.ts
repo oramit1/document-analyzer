@@ -1,4 +1,4 @@
-import { mapCitations, toSnippet } from './citation-mapper.js';
+import { mapCitations, stripCitationMarkers, toSnippet } from './citation-mapper.js';
 import { scoredChunk } from './test-sources.js';
 
 describe('mapCitations', () => {
@@ -61,5 +61,13 @@ describe('toSnippet', () => {
 
   it('cuts long text at a word boundary and marks the cut', () => {
     expect(toSnippet('alpha beta gamma delta', 13)).toBe('alpha beta…');
+  });
+});
+
+describe('stripCitationMarkers', () => {
+  it('removes single and grouped markers with the space before them', () => {
+    expect(stripCitationMarkers('Two years [1]. Parts [2][3], labour [1, 2].')).toBe(
+      'Two years. Parts, labour.',
+    );
   });
 });

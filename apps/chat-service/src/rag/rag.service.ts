@@ -14,6 +14,7 @@ import { InjectModel } from '@nestjs/mongoose';
 import { Types, type Model } from 'mongoose';
 import { ChatEventsPublisher } from '../events/chat-events.publisher.js';
 import { mapCitations } from './citation-mapper.js';
+import { buildRewritePrompt, cleanRewrite, formatHistory } from './history.js';
 import { LLM_PROVIDER, type LlmProvider, type LlmUsage } from './llm-provider.js';
 import { buildPrompt } from './prompt-builder.js';
 import { ANSWER_FAILED_MESSAGE, I_DONT_KNOW_ANSWER } from './rag.constants.js';
@@ -27,12 +28,18 @@ interface Answer {
   usage: LlmUsage | null;
 }
 
+interface SearchQuestion {
+  text: string;
+  usage: LlmUsage | null;
+}
+
 /** Flow B: answers one pending question from the chat's file, streaming over Pub/Sub. */
 @Injectable()
 export class RagService {
   private readonly logger = new Logger(RagService.name);
   private readonly topK: number;
   private readonly minScore: number;
+  private readonly historyLimit: number;
 
   constructor(
     @InjectModel(Message.name) private readonly messageModel: Model<Message>,
@@ -46,6 +53,7 @@ export class RagService {
   ) {
     this.topK = config.getOrThrow<number>('RETRIEVAL_TOP_K');
     this.minScore = config.getOrThrow<number>('MIN_RELEVANCE_SCORE');
+    this.historyLimit = config.getOrThrow<number>('CHAT_HISTORY_LIMIT');
   }
 
   /** Errors before the question is taken propagate (retryable); after it, `AnswerFailedError`. */
@@ -82,18 +90,25 @@ export class RagService {
   private async answerTaken(chatId: string, question: MessageDocument): Promise<void> {
     const questionId = question._id.toHexString();
     const fileId = await this.readyFileId(chatId);
-    const queryVector = await this.embeddings.embedQuery(question.content);
+    const history = await this.loadHistory(question);
+    // Follow-ups are searched as standalone questions; the answer still gets the original.
+    const search = history
+      ? await this.rewrite(chatId, questionId, history, question.content)
+      : { text: question.content, usage: null };
+    const queryVector = await this.embeddings.embedQuery(search.text);
     const sources = await this.vectorStore.search(fileId, queryVector, this.topK);
     this.logger.log(
-      `Retrieved chatId=${chatId} messageId=${questionId} chunks=${sources.length} scores=[${sources
+      `Retrieved chatId=${chatId} messageId=${questionId} question=${JSON.stringify(question.content)} searchQuery=${JSON.stringify(search.text)} chunks=${sources.length} scores=[${sources
         .map((source) => source.score.toFixed(3))
         .join(', ')}]`,
     );
 
     const answerId = new Types.ObjectId();
-    const answer = hasRelevantSource(sources, this.minScore)
-      ? await this.generate(chatId, answerId.toHexString(), question.content, sources)
+    const generated = hasRelevantSource(sources, this.minScore)
+      ? await this.generate(chatId, answerId.toHexString(), question.content, sources, history)
       : await this.dontKnow(chatId, answerId.toHexString());
+    // Usage covers every LLM call made for this question.
+    const answer = { ...generated, usage: addUsage(search.usage, generated.usage) };
 
     // MongoDB first, then publish: a client that reloads after `done` finds the saved answer.
     await this.messageModel.create({
@@ -136,15 +151,54 @@ export class RagService {
     return file._id.toHexString();
   }
 
+  /** The last answered messages before this question, as prompt text ('' when there are none). */
+  private async loadHistory(question: MessageDocument): Promise<string> {
+    if (this.historyLimit === 0) return '';
+    const newestFirst = await this.messageModel
+      .find({
+        chatId: question.chatId,
+        status: MessageStatus.Answered,
+        createdAt: { $lt: question.createdAt },
+      })
+      .sort({ createdAt: -1 })
+      .limit(this.historyLimit)
+      .exec();
+    return formatHistory(newestFirst.reverse(), this.historyLimit);
+  }
+
+  /** Never fails the answer: on error or an empty rewrite the original question is searched. */
+  private async rewrite(
+    chatId: string,
+    questionId: string,
+    history: string,
+    question: string,
+  ): Promise<SearchQuestion> {
+    try {
+      const result = await this.llm.generate(buildRewritePrompt(history, question));
+      const text = cleanRewrite(result.text);
+      if (text) return { text, usage: result.usage };
+      this.logger.warn(`Empty rewrite, using the original question messageId=${questionId}`);
+      return { text: question, usage: result.usage };
+    } catch (error) {
+      this.logger.warn(
+        `Rewrite failed, using the original question chatId=${chatId} messageId=${questionId}: ${
+          error instanceof Error ? error.message : String(error)
+        }`,
+      );
+      return { text: question, usage: null };
+    }
+  }
+
   private async generate(
     chatId: string,
     answerId: string,
     question: string,
     sources: readonly ScoredChunk[],
+    history: string,
   ): Promise<Answer> {
     let content = '';
     let usage: LlmUsage | null = null;
-    for await (const part of this.llm.stream(buildPrompt(question, sources))) {
+    for await (const part of this.llm.stream(buildPrompt(question, sources, history))) {
       usage = part.usage ?? usage;
       if (!part.text) continue;
       content += part.text;
@@ -182,4 +236,12 @@ export class RagService {
       data: { messageId, code: ErrorCode.AnswerFailed, message: ANSWER_FAILED_MESSAGE },
     });
   }
+}
+
+function addUsage(first: LlmUsage | null, second: LlmUsage | null): LlmUsage | null {
+  if (!first || !second) return first ?? second;
+  return {
+    inputTokens: first.inputTokens + second.inputTokens,
+    outputTokens: first.outputTokens + second.outputTokens,
+  };
 }

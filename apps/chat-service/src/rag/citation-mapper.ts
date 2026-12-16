@@ -28,6 +28,11 @@ export function mapCitations(answer: string, sources: readonly ScoredChunk[]): C
   return citations;
 }
 
+/** Removes `[n]` markers (and the space before them): they point at sources of an earlier prompt. */
+export function stripCitationMarkers(text: string): string {
+  return text.replace(new RegExp(`\\s*${MARKER_PATTERN.source}`, 'g'), '');
+}
+
 export function toSnippet(text: string, maxChars = SNIPPET_MAX_CHARS): string {
   const flat = text.replace(/\s+/g, ' ').trim();
   if (flat.length <= maxChars) return flat;
