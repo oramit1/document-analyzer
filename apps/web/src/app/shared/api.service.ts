@@ -1,6 +1,7 @@
 import { HttpClient } from '@angular/common/http';
 import { Injectable, inject } from '@angular/core';
 import type {
+  AskRequest,
   ChatDetail,
   ChatSummary,
   ConfirmUploadRequest,
@@ -37,6 +38,11 @@ export class ApiService {
       `${API_BASE}/chats/${chatId}/file/upload-url`,
       request,
     );
+  }
+
+  /** 202 + the saved question; the answer arrives over the chat's event stream. */
+  ask(chatId: string, request: AskRequest): Observable<MessageDto> {
+    return this.http.post<MessageDto>(`${API_BASE}/chats/${chatId}/ask`, request);
   }
 
   confirmUpload(chatId: string, request: ConfirmUploadRequest): Observable<ChatDetail> {

@@ -1,5 +1,12 @@
 import { TestBed, type ComponentFixture } from '@angular/core/testing';
-import { FileStatus, SseEventType, type ChatDetail, type MessageDto } from '@app/shared';
+import {
+  FileStatus,
+  MessageRole,
+  MessageStatus,
+  SseEventType,
+  type ChatDetail,
+  type MessageDto,
+} from '@app/shared';
 import { Observable, Subject, of } from 'rxjs';
 import { ApiService } from '../shared/api.service';
 import { ChatEventsService, type ChatStreamEvent } from './chat-events.service';
@@ -15,19 +22,52 @@ function chatWithStatus(status: FileStatus): ChatDetail {
   };
 }
 
+function message(overrides: Partial<MessageDto>): MessageDto {
+  return {
+    id: 'm1',
+    chatId: 'c1',
+    role: MessageRole.User,
+    content: 'What is covered?',
+    status: MessageStatus.Answered,
+    citations: [],
+    createdAt: '2026-12-16T00:00:00.000Z',
+    ...overrides,
+  };
+}
+
+const ANSWER = message({
+  id: 'a1',
+  role: MessageRole.Assistant,
+  content: 'Parts and labour [1].',
+  citations: [
+    {
+      ref: 1,
+      chunkId: 'k1',
+      page: 3,
+      startLine: 10,
+      endLine: 14,
+      snippet: 'The warranty covers parts and labour.',
+    },
+  ],
+});
+
 describe('ChatPageComponent', () => {
   let fixture: ComponentFixture<ChatPageComponent>;
   let element: HTMLElement;
   let events: Subject<ChatStreamEvent>;
   let chat: ChatDetail;
+  let messages: MessageDto[];
   let getChatCalls: number;
+  let asked: string[];
   let connectedTo: string[];
   let closed: number;
 
-  beforeEach(async () => {
+  beforeEach(() => {
     events = new Subject<ChatStreamEvent>();
     chat = chatWithStatus(FileStatus.Processing);
+    messages = [];
     getChatCalls = 0;
+    asked = [];
     connectedTo = [];
     closed = 0;
     TestBed.configureTestingModule({
@@ -39,7 +79,13 @@ describe('ChatPageComponent', () => {
               getChatCalls += 1;
               return of(chat);
             },
-            getMessages: () => of<MessageDto[]>([]),
+            getMessages: () => of(messages),
+            ask: (_chatId: string, request: { question: string }) => {
+              asked.push(request.question);
+              return of(
+                message({ id: 'q2', content: request.question, status: MessageStatus.Pending }),
+              );
+            },
           },
         },
         {
@@ -59,57 +105,161 @@ describe('ChatPageComponent', () => {
         },
       ],
     });
+  });
+
+  async function render(): Promise<void> {
     fixture = TestBed.createComponent(ChatPageComponent);
     fixture.componentRef.setInput('id', 'c1');
     element = fixture.nativeElement as HTMLElement;
     await fixture.whenStable();
-  });
+  }
+
+  async function emit(event: ChatStreamEvent): Promise<void> {
+    events.next(event);
+    await fixture.whenStable();
+  }
 
   function badge(): string | undefined {
     return element.querySelector('.badge')?.textContent?.trim();
   }
 
-  it('connects to the chat events stream', () => {
-    expect(connectedTo).toEqual(['c1']);
-    expect(closed).toBe(0);
+  function textarea(): HTMLTextAreaElement {
+    const found = element.querySelector<HTMLTextAreaElement>('textarea');
+    if (!found) throw new Error('textarea not found');
+    return found;
+  }
+
+  function texts(selector: string): string[] {
+    return Array.from(element.querySelectorAll(selector), (node) =>
+      (node.textContent ?? '').replace(/\s+/g, ' ').trim(),
+    );
+  }
+
+  describe('live file status', () => {
+    beforeEach(render);
+
+    it('connects to the chat events stream', () => {
+      expect(connectedTo).toEqual(['c1']);
+      expect(closed).toBe(0);
+    });
+
+    it('shows a status change live and reloads the chat once it settles', async () => {
+      expect(badge()).toBe('Processing');
+
+      chat = chatWithStatus(FileStatus.Ready);
+      await emit({ type: SseEventType.Status, data: { fileStatus: FileStatus.Ready } });
+
+      expect(badge()).toBe('Ready');
+      expect(getChatCalls).toBe(2);
+    });
+
+    it('does not reload when the pushed status matches the loaded one', async () => {
+      await emit({ type: SseEventType.Status, data: { fileStatus: FileStatus.Processing } });
+
+      expect(getChatCalls).toBe(1);
+    });
+
+    it('shows a failed ingestion live', async () => {
+      chat = chatWithStatus(FileStatus.Failed);
+      await emit({ type: SseEventType.Status, data: { fileStatus: FileStatus.Failed } });
+
+      expect(badge()).toBe('Failed');
+    });
+
+    it('locks the composer while the file is processing', () => {
+      expect(textarea().readOnly).toBe(true);
+      expect(textarea().placeholder).toBe('Processing file…');
+      expect(element.querySelector('[aria-label="Attach a PDF"]')).toBeNull();
+    });
+
+    it('closes the stream when the page is destroyed', () => {
+      fixture.destroy();
+
+      expect(closed).toBe(1);
+    });
+
+    it('reloads the chat after a reconnect', async () => {
+      await emit({ type: 'reconnected' });
+
+      expect(getChatCalls).toBe(2);
+    });
   });
 
-  it('shows a status change live and reloads the chat once it settles', async () => {
-    expect(badge()).toBe('Processing');
+  describe('answering', () => {
+    beforeEach(() => {
+      chat = chatWithStatus(FileStatus.Ready);
+    });
 
-    chat = chatWithStatus(FileStatus.Ready);
-    events.next({ type: SseEventType.Status, data: { fileStatus: FileStatus.Ready } });
-    await fixture.whenStable();
+    it('sends a question, shows it and waits for the answer', async () => {
+      messages = [message({}), ANSWER];
+      await render();
+      expect(textarea().readOnly).toBe(false);
 
-    expect(badge()).toBe('Ready');
-    expect(getChatCalls).toBe(2);
-  });
+      textarea().value = 'And the battery?';
+      textarea().dispatchEvent(new Event('input'));
+      textarea().dispatchEvent(new KeyboardEvent('keydown', { key: 'Enter' }));
+      await fixture.whenStable();
 
-  it('does not reload when the pushed status matches the loaded one', async () => {
-    events.next({ type: SseEventType.Status, data: { fileStatus: FileStatus.Processing } });
-    await fixture.whenStable();
+      expect(asked).toEqual(['And the battery?']);
+      expect(texts('.message--user .message__body').at(-1)).toBe('And the battery?');
+      expect(element.querySelector('.thinking')).not.toBeNull();
+      expect(textarea().readOnly).toBe(true);
+      expect(textarea().value).toBe('');
+    });
 
-    expect(getChatCalls).toBe(1);
-  });
+    it('shows the thinking indicator for a question still pending when the chat opens', async () => {
+      messages = [message({ status: MessageStatus.Answering })];
+      await render();
 
-  it('shows a failed ingestion live', async () => {
-    chat = chatWithStatus(FileStatus.Failed);
-    events.next({ type: SseEventType.Status, data: { fileStatus: FileStatus.Failed } });
-    await fixture.whenStable();
+      expect(element.querySelector('.thinking')).not.toBeNull();
+      expect(textarea().placeholder).toBe('Waiting for the answer…');
+    });
 
-    expect(badge()).toBe('Failed');
-  });
+    it('streams tokens into an answer bubble, then shows the saved answer after done', async () => {
+      messages = [message({ status: MessageStatus.Answering })];
+      await render();
 
-  it('closes the stream when the page is destroyed', () => {
-    fixture.destroy();
+      await emit({ type: SseEventType.Token, data: { messageId: 'a1', text: 'Parts and ' } });
+      await emit({ type: SseEventType.Token, data: { messageId: 'a1', text: 'labour [1].' } });
+      expect(texts('.message--assistant .message__body')).toEqual(['Parts and labour [1].']);
+      expect(element.querySelector('.thinking')).toBeNull();
 
-    expect(closed).toBe(1);
-  });
+      messages = [message({}), ANSWER];
+      await emit({ type: SseEventType.Done, data: { messageId: 'a1' } });
 
-  it('reloads the chat after a reconnect', async () => {
-    events.next({ type: 'reconnected' });
-    await fixture.whenStable();
+      expect(texts('.message--assistant .message__body')).toEqual(['Parts and labour [1].']);
+      expect(texts('.citation')).toEqual(['1 p. 3, lines 10–14']);
+      expect(textarea().readOnly).toBe(false);
+    });
 
-    expect(getChatCalls).toBe(2);
+    it('shows a citation snippet on click and as a tooltip', async () => {
+      messages = [message({}), ANSWER];
+      await render();
+      const chip = element.querySelector<HTMLButtonElement>('.citation');
+
+      expect(chip?.title).toBe('The warranty covers parts and labour.');
+      chip?.click();
+      await fixture.whenStable();
+
+      expect(texts('.snippet')).toEqual([
+        '[1] p. 3, lines 10–14 The warranty covers parts and labour.',
+      ]);
+      expect(chip?.getAttribute('aria-expanded')).toBe('true');
+    });
+
+    it('reloads on an error event and marks the failed question', async () => {
+      messages = [message({ status: MessageStatus.Answering })];
+      await render();
+
+      messages = [message({ status: MessageStatus.Failed })];
+      await emit({
+        type: SseEventType.Error,
+        data: { messageId: 'm1', code: 'ANSWER_FAILED', message: 'failed' },
+      });
+
+      expect(texts('.message__error')).toEqual(['This question could not be answered.']);
+      expect(element.querySelector('.thinking')).toBeNull();
+      expect(textarea().readOnly).toBe(false);
+    });
   });
 });

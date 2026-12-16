@@ -1,5 +1,5 @@
 import type { MessageDto } from '@app/shared';
-import type { MessageDocument } from '@app/db';
+import type { MessageDocument } from './message.schema.ts';
 
 export function toMessageDto(message: MessageDocument): MessageDto {
   return {
@@ -9,6 +9,7 @@ export function toMessageDto(message: MessageDocument): MessageDto {
     content: message.content,
     status: message.status,
     citations: message.citations.map((citation) => ({
+      ref: citation.ref,
       chunkId: citation.chunkId.toHexString(),
       page: citation.page,
       startLine: citation.startLine,

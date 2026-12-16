@@ -1,4 +1,5 @@
-import { normalize } from './vector.js';
+import { describe, expect, it } from 'vitest';
+import { normalize } from './vector.ts';
 
 describe('normalize', () => {
   it('scales a vector to unit length', () => {

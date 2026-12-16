@@ -4,6 +4,10 @@ import { Schema as MongooseSchema, type HydratedDocument, type Types } from 'mon
 
 @Schema({ _id: false })
 export class CitationEntry {
+  /** The `[n]` marker in the answer text. */
+  @Prop({ type: Number, required: true })
+  ref: number;
+
   @Prop({ type: MongooseSchema.Types.ObjectId, ref: 'Chunk', required: true })
   chunkId: Types.ObjectId;
 

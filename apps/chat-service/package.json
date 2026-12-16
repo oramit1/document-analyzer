@@ -34,7 +34,9 @@
     "mongoose": "^9.13.6",
     "reflect-metadata": "^0.2.2",
     "rxjs": "^7.8.1",
-    "@app/db": "*"
+    "@app/db": "*",
+    "@app/providers": "*",
+    "@google/genai": "^3.10.0"
   },
   "devDependencies": {
     "@nestjs/cli": "^12.0.0",

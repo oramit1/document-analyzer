@@ -111,3 +111,26 @@ describe('ComposerComponent', () => {
     expect(element.querySelector('textarea')?.readOnly).toBe(true);
   });
 });
+
+describe('ComposerComponent without attachments', () => {
+  it('sends a question alone and clears the input', async () => {
+    const fixture = TestBed.createComponent(ComposerComponent);
+    fixture.componentRef.setInput('attachments', false);
+    const asked: string[] = [];
+    fixture.componentInstance.asked.subscribe((question) => asked.push(question));
+    const element = fixture.nativeElement as HTMLElement;
+    await fixture.whenStable();
+
+    expect(element.querySelector('[aria-label="Attach a PDF"]')).toBeNull();
+    const textarea = element.querySelector<HTMLTextAreaElement>('textarea');
+    if (!textarea) throw new Error('textarea not found');
+    textarea.value = '  Is there a warranty?  ';
+    textarea.dispatchEvent(new Event('input'));
+    await fixture.whenStable();
+    element.querySelector<HTMLButtonElement>('button[type=submit]')?.click();
+    await fixture.whenStable();
+
+    expect(asked).toEqual(['Is there a warranty?']);
+    expect(textarea.value).toBe('');
+  });
+});

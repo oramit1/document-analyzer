@@ -4,14 +4,15 @@ The agent updates this file at the end of every run. Keep it short: it's a worki
 
 ## Current status
 
-- **Current feature:** `context/features/04-live-status.md`
-- **State:** done, waiting for review and merge (branch `feature/04-live-status`, not committed)
+- **Current feature:** `context/features/05-answering.md`
+- **State:** done, merged into `dev`
 - **Last updated:** 2026-12-16
 
 ## Done (newest first)
 
 | Date | Feature | What was done | Notes |
 |---|---|---|---|
+| 2026-12-16 | 05 answering (RAG) | New `libs/providers` (`@app/providers`): Gemini embedding provider moved from the worker, plus `embedQuery` (`RETRIEVAL_QUERY`). chat-service `rag` module: vector index created on startup if missing, `MongoVectorStore` (`$vectorSearch` filtered by `fileId`, waits for the index to catch up), threshold check, prompt builder, `GeminiLlmProvider` (streaming), citation mapping (`[n]` → `ref`, page, lines, snippet), `RagService` (atomic take, tokens → save → citations → done; errors → `error` + question `failed`). `POST /chats/:id/ask` (202 + `MessageDto`). `ref` on citations. `toMessageDto` moved to `libs/db`. Web: question-only composer with locked states, streamed answer, thinking indicator, citation chips with snippet | Real run (headless Chromium, 4200 proxy, fictional manual PDF): upload + question streamed in 3.6 s with correct page/line citation; 2nd question via `/ask` correct; uncovered question → "I don't know." (prompt rule); `MIN_RELEVANCE_SCORE=0.9` → "I don't know." without LLM; `/ask` 400/404/409 checked. 177 tests |
 | 2026-12-16 | 04 live status (SSE) | chat-service `GET /chats/:id/events` (`@Sse`, 404/400 before the stream, current file status sent on connect, 15 s heartbeat comment, `X-Accel-Buffering: no`), ref-counted Redis subscriptions per `chat:<chatId>` with subscribe/unsubscribe logs; worker publishes `status` ready/failed right after saving it, then enqueues one `answer` job per pending question (`jobId = messageId`); chat-service `answer` processor only logs. Web: `ChatEventsService` (one `EventSource` per chat, typed events, `reconnected` after a dropped connection), chat page shows the pushed status and reloads chat + messages on ready/failed/reconnect without the loading skeleton | Real run through the 4200 proxy: Processing → Ready live (with and without a question), invalid key → Failed live with the error text, 0 page reloads; closing the page logs `listeners=0`; answer job logged. 122 tests |
 | 2026-12-16 | 03 ingestion pipeline | Worker `ingest` processor: S3 download → `PdfJsParser` (pdfjs-dist legacy) → `rebuildLines` (group by y, sort by x, number from 1) → `chunkPages` (whole lines, one page, ~`CHUNK_TARGET_TOKENS` at 4 chars/token, `CHUNK_OVERLAP_LINES` overlap) → `GeminiEmbeddingProvider` (batches of 50, 768 dims, L2-normalized, 429 → retry) → chunks replaced, file `ready`. Final failure → file `failed` + pending messages `failed`. New `libs/db` (`@app/db`) holds all Mongoose schemas incl. `Chunk` | Real run: 3-page PDF → 8 chunks, every chunk's page/line range matches the PDF text, 768-dim unit vectors; re-run keeps 8 chunks; invalid key → 3 attempts → `failed` |
 | 2026-12-16 | 02 chats & upload (follow-up) | Browser checks PDF type + size before creating a chat; send flow reuses the chat of a failed attempt; `upload-url` replaces a file still `uploading` (old record + S3 object deleted); local dev data wiped (`docker compose down -v` + `up`, approved) | Replacement verified against real S3 on a scratch DB, then cleaned up; merged into `dev` |
@@ -21,8 +22,7 @@ The agent updates this file at the end of every run. Keep it short: it's a worki
 
 ## Next steps
 
-1. Review feature 04; on approval commit (the user's `architecture.md` A10 + spec edits as a separate `docs:` commit), merge into `dev`, push.
-2. Next feature per `roadmap.md`: plan first, then approval.
+1. Feature 06 (follow-ups & history): plan first, then approval.
 
 ## Decisions made during work
 
@@ -59,11 +59,26 @@ The agent updates this file at the end of every run. Keep it short: it's a worki
 - 2026-12-16 · chat-service has its own copy of `HttpExceptionFilter` and `ObjectIdParams` (same `{code, message}` shape as core-api) · a shared Nest lib for two small files wasn't worth a new package now.
 - 2026-12-16 · Web: EventSource's own connection-error event and the server `error` event share one listener name; they are told apart by whether the event is a `MessageEvent` (server events carry data). The browser's built-in reconnect is used; after it, the page reloads state from core-api.
 
+- 2026-12-16 · **Gemini embedding provider lives in `libs/providers` (`@app/providers`)**, used by the worker and chat-service so documents and questions always share model, dimensions and normalization. `@google/genai` and `@nestjs/*` are peer dependencies; chat-service now depends on `@google/genai` ^3.10.0 (for the LLM provider). Approved by user; in `code-standards.md`.
+- 2026-12-16 · Citations carry `ref` (the `[n]` marker) in `libs/shared` and `libs/db`; `/ask` returns 202 + the saved `MessageDto`. Approved by user; in `architecture.md`.
+- 2026-12-16 · `toMessageDto` moved from core-api to `libs/db` so core-api and chat-service share one mapping.
+- 2026-12-16 · Token/citations/done events carry the **assistant** message id (generated before streaming); the `error` event carries the **question** id (the message marked `failed`).
+- 2026-12-16 · After the question is taken, any failure marks it `failed`, publishes `error` (`ANSWER_FAILED`) and fails the job without retries (BullMQ `UnrecoverableError`): a retry would stream the tokens twice. Errors before the take are retried. Retry-before-streaming is feature 07.
+- 2026-12-16 · `MongoVectorStore.search` waits (500 ms × up to 20) when the search is empty but the file has chunks: Atlas Search indexes new chunks asynchronously, so the question sent with an upload otherwise ran before its chunks were searchable and got "I don't know". Seen in the real run (1–2 retries).
+- 2026-12-16 · "I don't know" text is exactly `I don't know.` (constant shared by the threshold path and the prompt rule). With `MIN_RELEVANCE_SCORE=0` an empty search is the only no-LLM path; uncovered questions rely on the prompt rule.
+- 2026-12-16 · The web shows the streamed text until the saved message (with citations) is loaded after `done`; the `citations` event isn't used directly.
+
+- 2026-12-16 · **LLM is `gemini-3.5-flash-lite`** (user decision, `architecture.md` §9, `.env.example`): `gemini-flash-latest` and `gemini-2.5-flash` return 404 for this key/SDK, `gemini-3.8-flash` took ~60 s then 503 on the free tier; Flash-Lite answered in 1–4 s.
+
 ## Known issues / blockers
 
 - If `MAX_FILE_SIZE_MB` in `.env` is lowered below the web limit, the server's rejection comes after the chat is created; the chat is then reused on the next attempt in the same page, but a reload leaves an empty "New chat".
 - An invalid/missing Gemini key (HTTP 400) is retried like a temporary error (3 attempts, ~15 s) before failing. Could be made permanent later.
-- Local dev data now holds 5 test chats from verification (3 `ready`, 2 `failed`) and their PDFs.
+- Local dev data now holds ~11 test chats from verification (incl. `manual.pdf` chats with answers) and their PDFs, plus the user's own chats.
+- Vector scores are not well separated on the test PDF: covered questions scored 0.80–0.84, an off-topic one 0.72, an uncovered on-topic one 0.83. A useful `MIN_RELEVANCE_SCORE` needs the feature 08 eval set.
+- Citations cite the whole chunk (small pages become one chunk, e.g. "p. 2, lines 1–21"), and the snippet is the start of the chunk, not the cited sentence.
+- A crash or restart mid-answer leaves the question `answering` forever (no recovery); stopping chat-service waits for the active LLM call to finish (graceful BullMQ shutdown). Feature 07 territory.
+- An SSE client connecting while chat-service shuts down logs a `Connection is closed` error from the Redis subscriber.
 - core-api doesn't publish `processing` (only the worker publishes, per A10), so a page opened while the file is still `uploading` won't see `processing` live; it updates on `ready`/`failed`.
 - `npm install` reports 2 low-severity audit findings (not investigated) and 4 install scripts not approved by npm's `allowScripts` (esbuild, lmdb, msgpackr-extract, @parcel/watcher); builds work without them.
 

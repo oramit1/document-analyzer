@@ -13,6 +13,7 @@ Architecture and conventions live in [`context/`](context/).
 | `apps/ingestion-worker` | NestJS worker, no HTTP                                                |
 | `libs/shared`           | Shared contracts (`@app/shared`): enums, queues, channels, SSE events |
 | `libs/db`               | Mongoose schemas (`@app/db`): chats, files, messages, chunks          |
+| `libs/providers`        | Shared provider implementations (`@app/providers`): Gemini embeddings |
 
 ## Prerequisites
 
@@ -38,7 +39,7 @@ Local infrastructure:
 
 ## Run
 
-Each app runs in its own terminal (each script builds `libs/shared` and `libs/db` first).
+Each app runs in its own terminal (each script builds `libs/shared`, `libs/db` and `libs/providers` first).
 The worker needs `GEMINI_API_KEY` in `.env` to embed uploaded PDFs:
 
 ```bash

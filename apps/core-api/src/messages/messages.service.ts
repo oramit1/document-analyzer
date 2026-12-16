@@ -4,8 +4,7 @@ import { ConfigService } from '@nestjs/config';
 import { InjectModel } from '@nestjs/mongoose';
 import { Types, type Model } from 'mongoose';
 import { defaultUserId } from '../common/user-id.js';
-import { Message } from '@app/db';
-import { toMessageDto } from './message.mapper.js';
+import { Message, toMessageDto } from '@app/db';
 
 @Injectable()
 export class MessagesService {

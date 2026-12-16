@@ -9,6 +9,8 @@ export enum SseEventType {
 }
 
 export interface Citation {
+  /** The `[n]` marker in the answer text this citation belongs to. */
+  ref: number;
   chunkId: string;
   page: number;
   startLine: number;
