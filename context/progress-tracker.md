@@ -4,14 +4,15 @@ The agent updates this file at the end of every run. Keep it short: it's a worki
 
 ## Current status
 
-- **Current feature:** `context/features/05-answering.md`
-- **State:** done, merged into `dev`
+- **Current feature:** `context/features/06-follow-up-and-history.md`
+- **State:** done, waiting for review and merge (branch `feature/06-follow-up-and-history`, not committed)
 - **Last updated:** 2026-12-16
 
 ## Done (newest first)
 
 | Date | Feature | What was done | Notes |
 |---|---|---|---|
+| 2026-12-16 | 06 follow-ups & history | chat-service: loads the last `CHAT_HISTORY_LIMIT` answered messages before the question (`formatHistory`: oldest first, `[n]` markers removed from answers); with history, one non-streamed `LlmProvider.generate` call rewrites the question (`buildRewritePrompt`, `cleanRewrite`) and the rewrite is embedded/searched; the answer prompt gets the history + the original question. Rewrite error or empty rewrite → original question + warning. Retrieval log line shows `question` and `searchQuery`; saved `usage` sums rewrite + answer tokens. `CHAT_HISTORY_LIMIT` in `.env.example` and validation (default 6). Web: test for reopening a chat with history (no code change needed) | Real run (manual PDF, browser via 4200): "And how do I fix it?" → searchQuery "How do I fix a blinking blue light indicating the burrs need cleaning?", "What about a steady red one?" → "What does a steady red light mean on the coffee grinder?"; first question made no rewrite call; a real 503 on a rewrite fell back to the original question and still answered; reopening from the sidebar showed all 9 messages with 4 working chips, scrolled to the end. 195 tests |
 | 2026-12-16 | 05 answering (RAG) | New `libs/providers` (`@app/providers`): Gemini embedding provider moved from the worker, plus `embedQuery` (`RETRIEVAL_QUERY`). chat-service `rag` module: vector index created on startup if missing, `MongoVectorStore` (`$vectorSearch` filtered by `fileId`, waits for the index to catch up), threshold check, prompt builder, `GeminiLlmProvider` (streaming), citation mapping (`[n]` → `ref`, page, lines, snippet), `RagService` (atomic take, tokens → save → citations → done; errors → `error` + question `failed`). `POST /chats/:id/ask` (202 + `MessageDto`). `ref` on citations. `toMessageDto` moved to `libs/db`. Web: question-only composer with locked states, streamed answer, thinking indicator, citation chips with snippet | Real run (headless Chromium, 4200 proxy, fictional manual PDF): upload + question streamed in 3.6 s with correct page/line citation; 2nd question via `/ask` correct; uncovered question → "I don't know." (prompt rule); `MIN_RELEVANCE_SCORE=0.9` → "I don't know." without LLM; `/ask` 400/404/409 checked. 177 tests |
 | 2026-12-16 | 04 live status (SSE) | chat-service `GET /chats/:id/events` (`@Sse`, 404/400 before the stream, current file status sent on connect, 15 s heartbeat comment, `X-Accel-Buffering: no`), ref-counted Redis subscriptions per `chat:<chatId>` with subscribe/unsubscribe logs; worker publishes `status` ready/failed right after saving it, then enqueues one `answer` job per pending question (`jobId = messageId`); chat-service `answer` processor only logs. Web: `ChatEventsService` (one `EventSource` per chat, typed events, `reconnected` after a dropped connection), chat page shows the pushed status and reloads chat + messages on ready/failed/reconnect without the loading skeleton | Real run through the 4200 proxy: Processing → Ready live (with and without a question), invalid key → Failed live with the error text, 0 page reloads; closing the page logs `listeners=0`; answer job logged. 122 tests |
 | 2026-12-16 | 03 ingestion pipeline | Worker `ingest` processor: S3 download → `PdfJsParser` (pdfjs-dist legacy) → `rebuildLines` (group by y, sort by x, number from 1) → `chunkPages` (whole lines, one page, ~`CHUNK_TARGET_TOKENS` at 4 chars/token, `CHUNK_OVERLAP_LINES` overlap) → `GeminiEmbeddingProvider` (batches of 50, 768 dims, L2-normalized, 429 → retry) → chunks replaced, file `ready`. Final failure → file `failed` + pending messages `failed`. New `libs/db` (`@app/db`) holds all Mongoose schemas incl. `Chunk` | Real run: 3-page PDF → 8 chunks, every chunk's page/line range matches the PDF text, 768-dim unit vectors; re-run keeps 8 chunks; invalid key → 3 attempts → `failed` |
@@ -22,7 +23,8 @@ The agent updates this file at the end of every run. Keep it short: it's a worki
 
 ## Next steps
 
-1. Feature 06 (follow-ups & history): plan first, then approval.
+1. Review feature 06; on approval commit, merge into `dev`, push.
+2. Feature 07 (reliability & observability): plan first, then approval.
 
 ## Decisions made during work
 
@@ -70,11 +72,17 @@ The agent updates this file at the end of every run. Keep it short: it's a worki
 
 - 2026-12-16 · **LLM is `gemini-3.5-flash-lite`** (user decision, `architecture.md` §9, `.env.example`): `gemini-flash-latest` and `gemini-2.5-flash` return 404 for this key/SDK, `gemini-3.8-flash` took ~60 s then 503 on the free tier; Flash-Lite answered in 1–4 s.
 
+- 2026-12-16 · **Rewrite-failure acceptance criterion is met by unit tests only** (LLM mocked: rejected call and empty rewrite both fall back to the original question and still answer); no test hook or env flag to force it. User decision. (A real 503 on a rewrite call also fell back correctly during the run.)
+- 2026-12-16 · History = answered messages only (failed questions are skipped) created before the question; `CHAT_HISTORY_LIMIT=0` turns history and rewriting off. The history goes into the answer prompt as a "Conversation so far" section; a system rule says facts come only from the sources.
+- 2026-12-16 · `CHAT_HISTORY_LIMIT` is optional in chat-service (default 6) so existing `.env` files keep working; every other variable is required.
+- 2026-12-16 · The retrieval log line now includes the question and the search query text (architecture: "log each question"); file content is still never logged.
+
 ## Known issues / blockers
 
 - If `MAX_FILE_SIZE_MB` in `.env` is lowered below the web limit, the server's rejection comes after the chat is created; the chat is then reused on the next attempt in the same page, but a reload leaves an empty "New chat".
 - An invalid/missing Gemini key (HTTP 400) is retried like a temporary error (3 attempts, ~15 s) before failing. Could be made permanent later.
 - Local dev data now holds ~11 test chats from verification (incl. `manual.pdf` chats with answers) and their PDFs, plus the user's own chats.
+- Gemini `gemini-3.5-flash-lite` returns transient `503 high demand` on the free tier (seen twice during the feature 06 run): an answer call fails the question; a rewrite call falls back. Retry before streaming is feature 07.
 - Vector scores are not well separated on the test PDF: covered questions scored 0.80–0.84, an off-topic one 0.72, an uncovered on-topic one 0.83. A useful `MIN_RELEVANCE_SCORE` needs the feature 08 eval set.
 - Citations cite the whole chunk (small pages become one chunk, e.g. "p. 2, lines 1–21"), and the snippet is the start of the chunk, not the cited sentence.
 - A crash or restart mid-answer leaves the question `answering` forever (no recovery); stopping chat-service waits for the active LLM call to finish (graceful BullMQ shutdown). Feature 07 territory.

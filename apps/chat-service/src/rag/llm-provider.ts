@@ -16,7 +16,14 @@ export interface LlmStreamPart {
   usage: LlmUsage | null;
 }
 
+export interface LlmResult {
+  text: string;
+  usage: LlmUsage | null;
+}
+
 export interface LlmProvider {
   readonly model: string;
   stream(prompt: LlmPrompt): AsyncIterable<LlmStreamPart>;
+  /** One short, non-streamed call (e.g. rewriting a follow-up question). */
+  generate(prompt: LlmPrompt): Promise<LlmResult>;
 }

@@ -232,6 +232,31 @@ describe('ChatPageComponent', () => {
       expect(textarea().readOnly).toBe(false);
     });
 
+    it('reopens a chat with its whole history and citation chips', async () => {
+      messages = [
+        message({ id: 'q1', content: 'How long is the warranty?' }),
+        message({
+          ...ANSWER,
+          id: 'a1',
+          content: 'Three years [1].',
+          citations: [{ ...ANSWER.citations[0], page: 2, startLine: 13, endLine: 13 }],
+        }),
+        message({ id: 'q2', content: 'And what does it not cover?' }),
+        ANSWER,
+      ];
+      await render();
+
+      expect(texts('.message .message__body')).toEqual([
+        'How long is the warranty?',
+        'Three years [1].',
+        'And what does it not cover?',
+        'Parts and labour [1].',
+      ]);
+      expect(texts('.citation')).toEqual(['1 p. 2, line 13', '1 p. 3, lines 10–14']);
+      expect(element.querySelector('.thinking')).toBeNull();
+      expect(textarea().readOnly).toBe(false);
+    });
+
     it('shows a citation snippet on click and as a tooltip', async () => {
       messages = [message({}), ANSWER];
       await render();
