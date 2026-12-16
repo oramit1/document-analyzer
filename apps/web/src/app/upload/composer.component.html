@@ -4,7 +4,7 @@
   [formGroup]="form"
   (ngSubmit)="send()"
 >
-  @if (file(); as selected) {
+  @if (attachments() && file(); as selected) {
     <div class="chip" [class.chip--uploading]="progress() !== null">
       <span class="chip__icon"><app-icon name="pdf" [size]="18" /></span>
       <span class="chip__text">
@@ -37,23 +37,25 @@
   }
 
   <div class="composer__row">
-    <button
-      type="button"
-      class="icon-button"
-      aria-label="Attach a PDF"
-      title="Attach a PDF"
-      [disabled]="!enabled() || busy()"
-      (click)="openFilePicker()"
-    >
-      <app-icon name="paperclip" />
-    </button>
-    <input
-      #fileInput
-      type="file"
-      accept="application/pdf,.pdf"
-      hidden
-      (change)="onFileSelected($event)"
-    />
+    @if (attachments()) {
+      <button
+        type="button"
+        class="icon-button"
+        aria-label="Attach a PDF"
+        title="Attach a PDF"
+        [disabled]="!enabled() || busy()"
+        (click)="openFilePicker()"
+      >
+        <app-icon name="paperclip" />
+      </button>
+      <input
+        #fileInput
+        type="file"
+        accept="application/pdf,.pdf"
+        hidden
+        (change)="onFileSelected($event)"
+      />
+    }
     <textarea
       #textarea
       class="composer__input"

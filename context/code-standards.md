@@ -28,6 +28,7 @@ apps/
 libs/
   shared/              shared types: DTOs, enums, SSE event types, queue payloads
   db/                  Mongoose schemas + models shared by core-api, chat-service and ingestion-worker
+  providers/           external provider implementations shared by several apps (e.g. Gemini embeddings)
 context/               agent context (read first)
   features/            one spec file per feature
 docker-compose.yml

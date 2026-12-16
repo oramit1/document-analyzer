@@ -38,6 +38,10 @@ export interface ConfirmUploadRequest {
   question?: string;
 }
 
+export interface AskRequest {
+  question: string;
+}
+
 export interface MessageDto {
   id: string;
   chatId: string;

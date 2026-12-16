@@ -1,10 +1,12 @@
 import { ApiError, GoogleGenAI } from '@google/genai';
 import { Injectable, Logger } from '@nestjs/common';
 import { ConfigService } from '@nestjs/config';
-import type { EmbeddingProvider } from './embedding-provider.js';
-import { normalize } from './vector.js';
+import type { EmbeddingProvider } from './embedding-provider.ts';
+import { normalize } from './vector.ts';
 
+// Asymmetric retrieval: documents and questions use matching task types.
 const DOCUMENT_TASK_TYPE = 'RETRIEVAL_DOCUMENT';
+const QUERY_TASK_TYPE = 'RETRIEVAL_QUERY';
 const HTTP_TOO_MANY_REQUESTS = 429;
 // Google's embedding docs give no per-request limit for gemini-embedding-001; stay well below
 // the 100 that batchEmbedContents has historically allowed.
@@ -35,17 +37,22 @@ export class GeminiEmbeddingProvider implements EmbeddingProvider {
     // Sequential on purpose: free-tier quotas are per minute.
     for (let start = 0; start < texts.length; start += EMBEDDING_BATCH_SIZE) {
       const batch = texts.slice(start, start + EMBEDDING_BATCH_SIZE);
-      vectors.push(...(await this.embedBatch(batch)));
+      vectors.push(...(await this.embedBatch(batch, DOCUMENT_TASK_TYPE)));
     }
     return vectors;
   }
 
-  private async embedBatch(batch: readonly string[]): Promise<number[][]> {
+  async embedQuery(text: string): Promise<number[]> {
+    const [vector] = await this.embedBatch([text], QUERY_TASK_TYPE);
+    return vector;
+  }
+
+  private async embedBatch(batch: readonly string[], taskType: string): Promise<number[][]> {
     try {
       const response = await this.client.models.embedContent({
         model: this.model,
         contents: [...batch],
-        config: { taskType: DOCUMENT_TASK_TYPE, outputDimensionality: this.dimensions },
+        config: { taskType, outputDimensionality: this.dimensions },
       });
       const vectors = (response.embeddings ?? []).map((embedding) => embedding.values ?? []);
       this.assertShape(vectors, batch.length);

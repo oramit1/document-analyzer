@@ -110,7 +110,7 @@ Every document has `userId`, `createdAt`, `updatedAt`. Messages and chunks are *
 |---|---|
 | `chats` | `title`, `fileId` |
 | `files` | `chatId`, `s3Key`, `originalName`, `sizeBytes`, `pageCount`, `status` (`uploading`\|`processing`\|`ready`\|`failed`), `error`, `embeddingModel` |
-| `messages` | `chatId`, `role` (`user`\|`assistant`), `content`, `status` (`pending`\|`answering`\|`answered`\|`failed`), `citations[]` (`chunkId`, `page`, `startLine`, `endLine`, `snippet`), `usage` (tokens) |
+| `messages` | `chatId`, `role` (`user`\|`assistant`), `content`, `status` (`pending`\|`answering`\|`answered`\|`failed`), `citations[]` (`ref` = the `[n]` marker in the answer text, `chunkId`, `page`, `startLine`, `endLine`, `snippet`), `usage` (tokens) |
 | `chunks` | `fileId`, `chunkIndex`, `text`, `page`, `startLine`, `endLine`, `embedding[]`, `embeddingModel` |
 
 Indexes: `chats {userId, updatedAt}` · `messages {chatId, createdAt}` · `chunks {fileId, chunkIndex}` · vector index on `chunks.embedding` with `fileId` as a filter field. Future shard key: `userId`.
@@ -133,9 +133,9 @@ Taking a pending message is an atomic update `pending → answering`, so only on
 | Method | Path | Purpose |
 |---|---|---|
 | GET | `/chats/:id/events` | SSE stream for the chat |
-| POST | `/chats/:id/ask` | `{question}` → `202`; answer arrives over SSE |
+| POST | `/chats/:id/ask` | `{question}` → `202` + the saved user message (`MessageDto`); answer arrives over SSE |
 
-**SSE events:** `status` (`{fileStatus}`) · `token` (`{messageId, text}`) · `citations` (`{messageId, citations[]}`) · `done` (`{messageId}`) · `error` (`{messageId?, code, message}`).
+**SSE events:** `status` (`{fileStatus}`) · `token` (`{messageId, text}`) · `citations` (`{messageId, citations[]}`, each with `ref`) · `done` (`{messageId}`) · `error` (`{messageId?, code, message}`).
 
 **Queues:** `ingest` `{fileId}` · `answer` `{chatId, messageId}`. **Pub/Sub channel:** `chat:<chatId>`.
 
@@ -143,7 +143,7 @@ Taking a pending message is an atomic update `pending → answering`, so only on
 
 | Topic | Decision | Why |
 |---|---|---|
-| LLM | Google Gemini, current stable **Flash / Flash-Lite** model, free tier (AI Studio). Model name in config | Free, fast, streaming, large context |
+| LLM | Google Gemini **`gemini-3.5-flash-lite`**, free tier (AI Studio). Model name in config (`LLM_MODEL`) | Free, 1–4s per answer in testing; `gemini-flash-latest` and `gemini-2.5-flash` return 404, `gemini-3.8-flash` was ~60s then 503 on the free tier |
 | Embeddings | `gemini-embedding-001`, **768 dimensions** | Same provider/SDK/key; smaller vector index |
 | PDF parsing | `pdfjs-dist` | Returns text items with x/y per page, needed to rebuild lines |
 | Line rebuilding | Group text items by y-coordinate, sort each line by x | Gives exact `startLine`/`endLine` for citations |

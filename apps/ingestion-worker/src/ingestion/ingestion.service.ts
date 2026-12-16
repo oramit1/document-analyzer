@@ -15,7 +15,7 @@ import { Queue } from 'bullmq';
 import { Types, type Model } from 'mongoose';
 import { chunkPages, type ChunkOptions } from '../chunking/chunker.js';
 import { ChatEventsPublisher } from '../events/chat-events.publisher.js';
-import { EMBEDDING_PROVIDER, type EmbeddingProvider } from '../embedding/embedding-provider.js';
+import { EMBEDDING_PROVIDER, type EmbeddingProvider } from '@app/providers';
 import { PDF_PARSER, type PdfParser } from '../parsing/pdf-parser.js';
 import { OBJECT_STORAGE, type ObjectStorage } from '../storage/object-storage.js';
 import { NO_TEXT_MESSAGE, PermanentIngestError } from './ingestion.errors.js';

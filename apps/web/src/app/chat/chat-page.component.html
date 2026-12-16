@@ -16,20 +16,72 @@
       }
       <ol class="messages" aria-label="Messages">
         @for (message of data.messages; track message.id) {
-          <li
-            class="message"
-            [class.message--user]="message.role === userRole"
-            [class.message--assistant]="message.role !== userRole"
-          >
-            <div class="message__body">{{ message.content }}</div>
-          </li>
+          @if (message.role === userRole) {
+            <li class="message message--user">
+              <div class="message__body">{{ message.content }}</div>
+              @if (message.status === failedStatus) {
+                <p class="message__error" role="alert">This question could not be answered.</p>
+              }
+            </li>
+          } @else {
+            <li class="message message--assistant">
+              <div class="message__body">{{ message.content }}</div>
+              @if (message.citations.length > 0) {
+                <ul class="citations" aria-label="Sources">
+                  @for (citation of message.citations; track citation.ref) {
+                    <li>
+                      <button
+                        type="button"
+                        class="citation"
+                        [title]="citation.snippet"
+                        [attr.aria-expanded]="isCitationOpen(message, citation)"
+                        (click)="toggleCitation(message, citation)"
+                      >
+                        <span class="citation__ref">{{ citation.ref }}</span>
+                        {{ citationLabel(citation) }}
+                      </button>
+                    </li>
+                  }
+                </ul>
+                @for (citation of message.citations; track citation.ref) {
+                  @if (isCitationOpen(message, citation)) {
+                    <blockquote class="snippet">
+                      <span class="snippet__label"
+                        >[{{ citation.ref }}] {{ citationLabel(citation) }}</span
+                      >
+                      {{ citation.snippet }}
+                    </blockquote>
+                  }
+                }
+              }
+            </li>
+          }
         } @empty {
           <li class="state">No messages yet.</li>
+        }
+        @if (liveAnswer(); as answer) {
+          <li class="message message--assistant" aria-live="polite">
+            <div class="message__body">{{ answer.text }}</div>
+          </li>
+        } @else if (awaitingAnswer()) {
+          <li class="message message--assistant">
+            <div class="thinking" role="status" aria-label="Thinking">
+              <span></span><span></span><span></span>
+            </div>
+          </li>
         }
       </ol>
     }
   </div>
 </div>
 <div class="composer-dock">
-  <app-composer [enabled]="false" placeholder="Ask a question about this PDF" />
+  <app-composer
+    [attachments]="false"
+    [enabled]="composer().enabled"
+    [busy]="asking()"
+    [placeholder]="composer().placeholder"
+    [error]="askError()"
+    (changed)="askError.set(null)"
+    (asked)="ask($event)"
+  />
 </div>

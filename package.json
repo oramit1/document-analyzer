@@ -4,6 +4,7 @@
   "workspaces": [
     "libs/shared",
     "libs/db",
+    "libs/providers",
     "apps/*"
   ],
   "scripts": {
@@ -16,7 +17,7 @@
     "test": "npm run build:libs && npm run test --workspaces --if-present",
     "format": "prettier --write .",
     "format:check": "prettier --check .",
-    "build:libs": "npm run build -w @app/shared && npm run build -w @app/db"
+    "build:libs": "npm run build -w @app/shared && npm run build -w @app/db && npm run build -w @app/providers"
   },
   "devDependencies": {
     "@eslint/js": "^10.0.1",

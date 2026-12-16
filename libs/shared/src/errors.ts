@@ -7,6 +7,7 @@ export enum ErrorCode {
   UploadMissing = 'UPLOAD_MISSING',
   UploadMismatch = 'UPLOAD_MISMATCH',
   InvalidFileState = 'INVALID_FILE_STATE',
+  AnswerFailed = 'ANSWER_FAILED',
   InternalError = 'INTERNAL_ERROR',
 }
 

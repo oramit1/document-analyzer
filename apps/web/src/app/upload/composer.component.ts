@@ -38,8 +38,13 @@ export class ComposerComponent {
   readonly progress = input<number | null>(null);
   readonly error = input<string | null>(null);
   readonly placeholder = input('Ask a question about your PDF');
+  /** False in a chat that already has its file: the composer then sends questions only. */
+  readonly attachments = input(true);
 
+  /** A PDF + question (attachments on). */
   readonly submitted = output<ComposerSubmit>();
+  /** A question alone (attachments off). */
+  readonly asked = output<string>();
   readonly changed = output<void>();
 
   protected readonly form = new FormGroup({
@@ -54,7 +59,11 @@ export class ComposerComponent {
     initialValue: '',
   });
   protected readonly canSend = computed(
-    () => this.enabled() && !this.busy() && this.file() !== null && this.question().trim() !== '',
+    () =>
+      this.enabled() &&
+      !this.busy() &&
+      (!this.attachments() || this.file() !== null) &&
+      this.question().trim() !== '',
   );
 
   private readonly textarea = viewChild<ElementRef<HTMLTextAreaElement>>('textarea');
@@ -100,9 +109,16 @@ export class ComposerComponent {
   }
 
   protected send(): void {
+    if (!this.canSend()) return;
+    const question = this.question().trim();
+    if (!this.attachments()) {
+      this.asked.emit(question);
+      this.form.reset();
+      this.autoGrow();
+      return;
+    }
     const file = this.file();
-    if (!this.canSend() || !file) return;
-    this.submitted.emit({ file, question: this.question().trim() });
+    if (file) this.submitted.emit({ file, question });
   }
 }
 
